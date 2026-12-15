@@ -15,3 +15,10 @@ jobs:
         uses: microsoft/setup-msbuild@v2
       - name: Build solution
         run: msbuild CursorLock.sln /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CursorLock-Windows-x64-AnyCPU
+          path: CursorLock/bin/Release/
+          if-no-files-found: error
+          retention-days: 14
