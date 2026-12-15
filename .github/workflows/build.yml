@@ -1,0 +1,17 @@
+name: Build
+
+on:
+  push:
+    branches: [ "master", "windows-11-support" ]
+  pull_request:
+    branches: [ "master" ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+      - name: Build solution
+        run: msbuild CursorLock.sln /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
