@@ -34,6 +34,12 @@ namespace CursorLock
         private void FindForm_Load(object sender, EventArgs e)
         {
             Location = Cursor.Position;
+            if (MainForm.IsChinese)
+            {
+                Text = "查找窗口";
+                btnOk.Text = "确定";
+                btnClose.Text = "关闭";
+            }
 
             foreach (var proc in Process.GetProcesses().Where(o => !string.IsNullOrWhiteSpace(o.MainWindowTitle)))
                 windowList.Items.Add(proc.MainWindowTitle);
