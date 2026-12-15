@@ -44,6 +44,8 @@
             this.panelMenu = new System.Windows.Forms.Panel();
             this.btnHide = new System.Windows.Forms.Button();
             this.btnLanguage = new System.Windows.Forms.Button();
+            this.btnTheme = new System.Windows.Forms.Button();
+            this.btnHotkey = new System.Windows.Forms.Button();
             this.picGithub = new System.Windows.Forms.PictureBox();
             this.lblGithub = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
@@ -65,7 +67,7 @@
             this.txtInput.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
             this.txtInput.Location = new System.Drawing.Point(21, 209);
             this.txtInput.Name = "txtInput";
-            this.txtInput.Size = new System.Drawing.Size(185, 20);
+            this.txtInput.Size = new System.Drawing.Size(238, 20);
             this.txtInput.TabIndex = 1;
             this.txtInput.KeyDown += new System.Windows.Forms.KeyEventHandler(this.txtInput_KeyDown);
             // 
@@ -79,7 +81,7 @@
             this.btnAdd.Anchor = ((System.Windows.Forms.AnchorStyles)(System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left));
             this.btnAdd.Location = new System.Drawing.Point(21, 235);
             this.btnAdd.Name = "btnAdd";
-            this.btnAdd.Size = new System.Drawing.Size(127, 34);
+            this.btnAdd.Size = new System.Drawing.Size(160, 34);
             this.btnAdd.TabIndex = 2;
             this.btnAdd.Text = "Add window to list";
             this.btnAdd.UseVisualStyleBackColor = false;
@@ -92,7 +94,7 @@
             this.listboxWindows.IntegralHeight = false;
             this.listboxWindows.Location = new System.Drawing.Point(21, 58);
             this.listboxWindows.Name = "listboxWindows";
-            this.listboxWindows.Size = new System.Drawing.Size(185, 145);
+            this.listboxWindows.Size = new System.Drawing.Size(238, 145);
             this.listboxWindows.TabIndex = 0;
             // 
             // btnRemove
@@ -105,7 +107,7 @@
             this.btnRemove.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
             this.btnRemove.Location = new System.Drawing.Point(21, 275);
             this.btnRemove.Name = "btnRemove";
-            this.btnRemove.Size = new System.Drawing.Size(185, 34);
+            this.btnRemove.Size = new System.Drawing.Size(238, 34);
             this.btnRemove.TabIndex = 3;
             this.btnRemove.Text = "Delete selected window";
             this.btnRemove.UseVisualStyleBackColor = false;
@@ -133,9 +135,9 @@
             this.btnFind.FlatAppearance.BorderSize = 0;
             this.btnFind.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnFind.Anchor = ((System.Windows.Forms.AnchorStyles)(System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right));
-            this.btnFind.Location = new System.Drawing.Point(154, 235);
+            this.btnFind.Location = new System.Drawing.Point(186, 235);
             this.btnFind.Name = "btnFind";
-            this.btnFind.Size = new System.Drawing.Size(52, 34);
+            this.btnFind.Size = new System.Drawing.Size(73, 34);
             this.btnFind.TabIndex = 5;
             this.btnFind.Text = "Find";
             this.btnFind.UseVisualStyleBackColor = false;
@@ -178,13 +180,14 @@
             // 
             this.panelMenu.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(224)))), ((int)(((byte)(224)))), ((int)(((byte)(224)))));
             this.panelMenu.Controls.Add(this.lblVersion);
+            this.panelMenu.Controls.Add(this.btnTheme);
             this.panelMenu.Controls.Add(this.btnLanguage);
             this.panelMenu.Controls.Add(this.btnHide);
             this.panelMenu.Controls.Add(this.picGithub);
             this.panelMenu.Dock = System.Windows.Forms.DockStyle.Top;
             this.panelMenu.Location = new System.Drawing.Point(0, 0);
             this.panelMenu.Name = "panelMenu";
-            this.panelMenu.Size = new System.Drawing.Size(227, 30);
+            this.panelMenu.Size = new System.Drawing.Size(280, 30);
             this.panelMenu.TabIndex = 6;
             this.panelMenu.MouseDown += new System.Windows.Forms.MouseEventHandler(this.panelMenu_MouseDown);
             // 
@@ -216,6 +219,19 @@
             this.btnLanguage.UseVisualStyleBackColor = true;
             this.btnLanguage.Click += new System.EventHandler(this.btnLanguage_Click);
             // 
+            // btnTheme
+            // 
+            this.btnTheme.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnTheme.FlatAppearance.BorderSize = 0;
+            this.btnTheme.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnTheme.Location = new System.Drawing.Point(75, 0);
+            this.btnTheme.Name = "btnTheme";
+            this.btnTheme.Size = new System.Drawing.Size(53, 30);
+            this.btnTheme.TabIndex = 13;
+            this.btnTheme.Text = "Dark";
+            this.btnTheme.UseVisualStyleBackColor = true;
+            this.btnTheme.Click += new System.EventHandler(this.btnTheme_Click);
+            // 
             // picGithub
             // 
             this.picGithub.Image = ((System.Drawing.Image)(resources.GetObject("picGithub.Image")));
@@ -232,7 +248,7 @@
             this.lblGithub.Cursor = System.Windows.Forms.Cursors.Hand;
             this.lblGithub.ForeColor = System.Drawing.Color.Silver;
             this.lblGithub.ImageAlign = System.Drawing.ContentAlignment.MiddleRight;
-            this.lblGithub.Location = new System.Drawing.Point(170, 326);
+            this.lblGithub.Location = new System.Drawing.Point(223, 326);
             this.lblGithub.Name = "lblGithub";
             this.lblGithub.Size = new System.Drawing.Size(40, 13);
             this.lblGithub.TabIndex = 9;
@@ -252,7 +268,21 @@
             this.label1.Name = "label1";
             this.label1.Size = new System.Drawing.Size(190, 13);
             this.label1.TabIndex = 10;
-            this.label1.Text = "Manually unlock/lock cursor using F11";
+            this.label1.Text = "Hotkey: F11";
+            // 
+            // btnHotkey
+            // 
+            this.btnHotkey.Anchor = ((System.Windows.Forms.AnchorStyles)(System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right));
+            this.btnHotkey.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnHotkey.FlatAppearance.BorderSize = 0;
+            this.btnHotkey.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnHotkey.Location = new System.Drawing.Point(210, 348);
+            this.btnHotkey.Name = "btnHotkey";
+            this.btnHotkey.Size = new System.Drawing.Size(50, 25);
+            this.btnHotkey.TabIndex = 14;
+            this.btnHotkey.Text = "Change";
+            this.btnHotkey.UseVisualStyleBackColor = true;
+            this.btnHotkey.Click += new System.EventHandler(this.btnHotkey_Click);
             // 
             // updateTimer
             // 
@@ -277,7 +307,8 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.White;
-            this.ClientSize = new System.Drawing.Size(227, 390);
+            this.ClientSize = new System.Drawing.Size(280, 390);
+            this.Controls.Add(this.btnHotkey);
             this.Controls.Add(this.label1);
             this.Controls.Add(this.lblGithub);
             this.Controls.Add(this.panelMenu);
@@ -288,7 +319,8 @@
             this.Controls.Add(this.txtInput);
             this.Controls.Add(this.listboxWindows);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
-            this.MinimumSize = new System.Drawing.Size(227, 390);
+            this.MinimumSize = new System.Drawing.Size(280, 390);
+            this.KeyPreview = true;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -322,6 +354,8 @@
         private System.Windows.Forms.PictureBox picGithub;
         private System.Windows.Forms.Button btnHide;
         private System.Windows.Forms.Button btnLanguage;
+        private System.Windows.Forms.Button btnTheme;
+        private System.Windows.Forms.Button btnHotkey;
         private System.Windows.Forms.Label lblGithub;
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.Timer updateTimer;
