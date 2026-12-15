@@ -14,11 +14,27 @@ namespace CursorLock
 {
     public partial class MainForm : Form
     {
+        private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
-        [DllImport("user32.dll")]
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(
+            uint eventMin, uint eventMax, IntPtr hmodWinEventProc,
+            WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+        private delegate void WinEventDelegate(
+            IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+            int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
         [DllImport("user32.dll")]
         private static extern int SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
@@ -30,6 +46,9 @@ namespace CursorLock
         private List<string> _windowList = new List<string>();
         private bool _taskbarNotificationShown;
         private bool _cursorFree = false;
+        private IntPtr _foregroundHook = IntPtr.Zero;
+        // Keep the delegate alive for as long as the native WinEvent hook is installed.
+        private WinEventDelegate _foregroundEventDelegate;
 
         private const int WM_NCLBUTTONDOWN = 0xA1;
         private const int HT_CAPTION = 0x2;
@@ -54,9 +73,9 @@ namespace CursorLock
         {
             if (!killDuplicates())
             {
-                MessageBox.Show("There are multiple instances of this app running and I could not kill the others.", 
-                    "CursorLock", 
-                    MessageBoxButtons.OK, 
+                MessageBox.Show("There are multiple instances of this app running and I could not kill the others.",
+                    "CursorLock",
+                    MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
 
@@ -65,6 +84,46 @@ namespace CursorLock
 
             _hotkey.HookedKeys.Add(Keys.F11);
             _hotkey.KeyUp += _hotkey_KeyUp;
+
+            InstallForegroundHook();
+            // Apply the current foreground window immediately instead of waiting for the timer.
+            lockCursor();
+        }
+
+        private void InstallForegroundHook()
+        {
+            _foregroundEventDelegate = ForegroundWindowChanged;
+            _foregroundHook = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                IntPtr.Zero,
+                _foregroundEventDelegate,
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT);
+        }
+
+        private void ForegroundWindowChanged(
+            IntPtr hook, uint eventType, IntPtr hwnd,
+            int idObject, int idChild, uint eventThread, uint eventTime)
+        {
+            // WinEvent callbacks can arrive while Windows is switching foreground windows.
+            // Post the check to the WinForms UI thread and query the latest foreground window.
+            if (IsDisposed || Disposing || !IsHandleCreated)
+                return;
+
+            try
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (!IsDisposed && !Disposing)
+                        lockCursor();
+                });
+            }
+            catch (InvalidOperationException)
+            {
+                // The form is closing; there is nothing left to update.
+            }
         }
 
         private void _hotkey_KeyUp(object sender, KeyEventArgs e)
@@ -79,7 +138,7 @@ namespace CursorLock
                 else
                 {
                     _cursorFree = true;
-                    Cursor.Clip = new Rectangle();
+                    Cursor.Clip = Rectangle.Empty;
                 }
             }
         }
@@ -126,6 +185,7 @@ namespace CursorLock
             {
                 _windowList.Remove(selectedWindowName);
                 refreshWindowList();
+                lockCursor();
             }
         }
 
@@ -150,15 +210,22 @@ namespace CursorLock
 
         private void menuExit_Click(object sender, EventArgs e)
         {
-            refreshWindowList();
-            Cursor.Clip = new Rectangle();
-            Environment.Exit(1);
+            Close();
         }
 
         private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
-            refreshWindowList();
-            Cursor.Clip = new Rectangle();
+            if (_foregroundHook != IntPtr.Zero)
+            {
+                UnhookWinEvent(_foregroundHook);
+                _foregroundHook = IntPtr.Zero;
+            }
+
+            if (_hotkey != null)
+                _hotkey.unhook();
+
+            Cursor.Clip = Rectangle.Empty;
+            notifyIcon.Visible = false;
         }
 
         private void lblGithub_Click(object sender, EventArgs e)
@@ -178,6 +245,7 @@ namespace CursorLock
 
         private void gameTimer_Tick(object sender, EventArgs e)
         {
+            // Fallback in case a foreground event is missed by Windows.
             lockCursor();
         }
 
@@ -223,16 +291,19 @@ namespace CursorLock
                 string currentProcessName = Process.GetCurrentProcess().ProcessName;
                 var regKey = Registry.CurrentUser.OpenSubKey(Const.REGISTRYKEY_PATH, true);
 
+                if (regKey == null)
+                    throw new InvalidOperationException("The startup registry key could not be opened.");
+
                 if (cbAutostart.Checked)
                     regKey.SetValue(currentProcessName, Application.ExecutablePath);
-                else
+                else if (regKey.GetValue(currentProcessName) != null)
                     regKey.DeleteValue(currentProcessName);
             }
             catch
             {
-                MessageBox.Show("Could not modify the registry. Run me as adminstrator to change the autostart option.", 
+                MessageBox.Show("Could not modify the registry. Run me as administrator to change the autostart option.",
                     "CursorLock",
-                    MessageBoxButtons.OK, 
+                    MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
         }
@@ -242,20 +313,26 @@ namespace CursorLock
             if (_cursorFree)
                 return;
 
-            var handle = GetForegroundWindow();
-            var windowName = getWindowName(handle);
-            var screen = Screen.FromHandle(handle);
+            IntPtr handle = GetForegroundWindow();
+            if (handle == IntPtr.Zero)
+            {
+                Cursor.Clip = Rectangle.Empty;
+                return;
+            }
 
+            string windowName = getWindowName(handle);
             if (_windowList.Contains(windowName))
             {
-                if (Cursor.Clip != screen.Bounds)
-                {
-                    Cursor.Clip = screen.Bounds;
-                }
+                // Screen.Bounds covers the complete monitor, including portrait displays
+                // and monitors positioned at negative virtual-desktop coordinates.
+                Rectangle monitorBounds = Screen.FromHandle(handle).Bounds;
+                if (Cursor.Clip != monitorBounds)
+                    Cursor.Clip = monitorBounds;
             }
             else
             {
-                Cursor.Clip = new Rectangle();
+                // Releasing the clip when the game loses focus makes Alt+Tab work normally.
+                Cursor.Clip = Rectangle.Empty;
             }
         }
 
@@ -268,6 +345,7 @@ namespace CursorLock
 
                 txtInput.Text = string.Empty;
                 refreshWindowList();
+                lockCursor();
             }
         }
 
@@ -292,18 +370,17 @@ namespace CursorLock
             refreshWindowList();
 
             var regKey = Registry.CurrentUser.OpenSubKey(Const.REGISTRYKEY_PATH, true);
-            cbAutostart.Checked = regKey.GetValue(Process.GetCurrentProcess().ProcessName) != null;
+            cbAutostart.Checked = regKey != null &&
+                regKey.GetValue(Process.GetCurrentProcess().ProcessName) != null;
         }
 
         private string getWindowName(IntPtr hWnd)
         {
-            const int chars = 256;
+            const int chars = 512;
             var buffer = new StringBuilder(chars);
 
             if (GetWindowText(hWnd, buffer, chars) > 0)
-            {
                 return buffer.ToString();
-            }
 
             return string.Empty;
         }
