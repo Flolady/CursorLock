@@ -37,12 +37,27 @@ namespace CursorLock
             int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
         [DllImport("user32.dll")]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll")]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        [DllImport("user32.dll")]
         private static extern int SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
 
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
-        private globalKeyboardHook _hotkey = new globalKeyboardHook();
+        private const int HOTKEY_ID = 0xC011;
+        private const int WM_HOTKEY = 0x0312;
+        private const uint MOD_ALT = 0x0001;
+        private const uint MOD_CONTROL = 0x0002;
+        private const uint MOD_SHIFT = 0x0004;
+        private const uint MOD_WIN = 0x0008;
+        private bool _hotkeyRegistered;
+        private bool _recordingHotkey;
+        private Keys _configuredHotkey = Keys.F11;
+        private bool _darkTheme;
         private List<string> _windowList = new List<string>();
         private bool _taskbarNotificationShown;
         private bool _cursorFree = false;
@@ -82,10 +97,11 @@ namespace CursorLock
 
             lblVersion.Text = Application.ProductVersion;
             loadSettings();
+            _configuredHotkey = ParseHotkey(Properties.Settings.Default.hotkey);
+            _darkTheme = Properties.Settings.Default.darktheme;
             ApplyLanguage();
-
-            _hotkey.HookedKeys.Add(Keys.F11);
-            _hotkey.KeyUp += _hotkey_KeyUp;
+            RegisterConfiguredHotkey();
+            ApplyTheme();
 
             InstallForegroundHook();
             // Apply the current foreground window immediately instead of waiting for the timer.
@@ -128,23 +144,155 @@ namespace CursorLock
             }
         }
 
-        private void _hotkey_KeyUp(object sender, KeyEventArgs e)
+        private void ToggleManualLock()
         {
-            if (e.KeyCode == Keys.F11)
+            if (_cursorFree)
             {
-                if (_cursorFree)
-                {
-                    _cursorFree = false;
-                    lockCursor();
-                }
-                else
-                {
-                    _cursorFree = true;
-                    Cursor.Clip = Rectangle.Empty;
-                }
+                _cursorFree = false;
+                lockCursor();
+            }
+            else
+            {
+                _cursorFree = true;
+                Cursor.Clip = Rectangle.Empty;
             }
         }
 
+        private Keys ParseHotkey(string value)
+        {
+            Keys parsed;
+            if (!string.IsNullOrWhiteSpace(value) && Enum.TryParse<Keys>(value, true, out parsed))
+                return parsed;
+            return Keys.F11;
+        }
+
+        private uint GetHotkeyModifiers(Keys keys)
+        {
+            uint modifiers = 0;
+            if ((keys & Keys.Control) == Keys.Control) modifiers |= MOD_CONTROL;
+            if ((keys & Keys.Alt) == Keys.Alt) modifiers |= MOD_ALT;
+            if ((keys & Keys.Shift) == Keys.Shift) modifiers |= MOD_SHIFT;
+            if ((keys & Keys.LWin) == Keys.LWin || (keys & Keys.RWin) == Keys.RWin) modifiers |= MOD_WIN;
+            return modifiers;
+        }
+
+        private void RegisterConfiguredHotkey()
+        {
+            if (_hotkeyRegistered)
+            {
+                UnregisterHotKey(Handle, HOTKEY_ID);
+                _hotkeyRegistered = false;
+            }
+
+            Keys key = _configuredHotkey & Keys.KeyCode;
+            if (key == Keys.None || key == Keys.ControlKey || key == Keys.ShiftKey ||
+                key == Keys.Menu || key == Keys.LWin || key == Keys.RWin)
+                return;
+
+            _hotkeyRegistered = RegisterHotKey(Handle, HOTKEY_ID,
+                GetHotkeyModifiers(_configuredHotkey), (uint)key);
+
+            if (!_hotkeyRegistered)
+                MessageBox.Show(IsChinese
+                    ? "无法注册此快捷键。它可能已被其他程序占用，请尝试其他组合。"
+                    : "Could not register this hotkey. It may already be in use; please choose another combination.",
+                    "CursorLock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (_recordingHotkey)
+            {
+                e.SuppressKeyPress = true;
+                e.Handled = true;
+
+                if (e.KeyCode == Keys.Escape)
+                {
+                    _recordingHotkey = false;
+                    UpdateHotkeyLabel();
+                    return;
+                }
+
+                if (e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.ShiftKey ||
+                    e.KeyCode == Keys.Menu || e.KeyCode == Keys.LWin || e.KeyCode == Keys.RWin)
+                    return;
+
+                Keys oldHotkey = _configuredHotkey;
+                _configuredHotkey = e.KeyData;
+                RegisterConfiguredHotkey();
+
+                if (!_hotkeyRegistered)
+                {
+                    _configuredHotkey = oldHotkey;
+                    RegisterConfiguredHotkey();
+                }
+                else
+                {
+                    Properties.Settings.Default.hotkey = _configuredHotkey.ToString();
+                    Properties.Settings.Default.Save();
+                }
+
+                _recordingHotkey = false;
+                UpdateHotkeyLabel();
+                return;
+            }
+
+            base.OnKeyDown(e);
+        }
+
+        private void UpdateHotkeyLabel()
+        {
+            label1.Text = _recordingHotkey
+                ? (IsChinese ? "请按下新快捷键（Esc 取消）" : "Press a shortcut (Esc to cancel)")
+                : (IsChinese ? "锁定快捷键：" + _configuredHotkey : "Hotkey: " + _configuredHotkey);
+            btnHotkey.Text = IsChinese ? "更改" : "Change";
+        }
+
+        private void btnHotkey_Click(object sender, EventArgs e)
+        {
+            _recordingHotkey = true;
+            UpdateHotkeyLabel();
+            Focus();
+        }
+
+        private void btnTheme_Click(object sender, EventArgs e)
+        {
+            _darkTheme = !_darkTheme;
+            Properties.Settings.Default.darktheme = _darkTheme;
+            Properties.Settings.Default.Save();
+            ApplyTheme();
+            ApplyLanguage();
+        }
+
+        private void ApplyTheme()
+        {
+            Color background = _darkTheme ? Color.FromArgb(35, 38, 43) : Color.White;
+            Color surface = _darkTheme ? Color.FromArgb(48, 52, 59) : Color.FromArgb(224, 224, 224);
+            Color foreground = _darkTheme ? Color.FromArgb(232, 234, 237) : Color.FromArgb(35, 35, 35);
+            Color muted = _darkTheme ? Color.FromArgb(165, 172, 182) : Color.Silver;
+
+            BackColor = background;
+            ApplyThemeToControls(this, background, surface, foreground, muted);
+            notifyIconMenu.BackColor = surface;
+            notifyIconMenu.ForeColor = foreground;
+        }
+
+        private void ApplyThemeToControls(Control parent, Color background, Color surface, Color foreground, Color muted)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                control.BackColor = (control == panelMenu || control is Button) ? surface : background;
+                control.ForeColor = (control == lblGithub || control == label1 || control == cbAutostart)
+                    ? muted : foreground;
+
+                if (control is Button)
+                {
+                    ((Button)control).FlatStyle = FlatStyle.Flat;
+                    ((Button)control).FlatAppearance.BorderSize = 0;
+                }
+                ApplyThemeToControls(control, background, surface, foreground, muted);
+            }
+        }
 
         private void ApplyLanguage()
         {
@@ -154,8 +302,9 @@ namespace CursorLock
             btnRemove.Text = IsChinese ? "删除选中的窗口" : "Delete selected window";
             cbAutostart.Text = IsChinese ? "开机时启动" : "Start with windows";
             lblGithub.Text = "GitHub";
-            label1.Text = IsChinese ? "按 F11 手动解锁/锁定鼠标" : "Manually unlock/lock cursor using F11";
+            UpdateHotkeyLabel();
             btnLanguage.Text = IsChinese ? "EN" : "中";
+            btnTheme.Text = _darkTheme ? (IsChinese ? "白" : "Light") : (IsChinese ? "黑" : "Dark");
             menuVisibility.Text = IsChinese ? "隐藏" : "Hide";
             menuExit.Text = IsChinese ? "退出" : "Exit";
             notifyIcon.Text = IsChinese ? "鼠标锁定" : "CursorLock";
@@ -169,6 +318,12 @@ namespace CursorLock
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
+            {
+                ToggleManualLock();
+                return;
+            }
+
             const int WM_NCHITTEST = 0x84;
             const int HTBOTTOMRIGHT = 17;
 
@@ -279,8 +434,11 @@ namespace CursorLock
                 _foregroundHook = IntPtr.Zero;
             }
 
-            if (_hotkey != null)
-                _hotkey.unhook();
+            if (_hotkeyRegistered)
+            {
+                UnregisterHotKey(Handle, HOTKEY_ID);
+                _hotkeyRegistered = false;
+            }
 
             Cursor.Clip = Rectangle.Empty;
             notifyIcon.Visible = false;
@@ -333,6 +491,9 @@ namespace CursorLock
 
         private void txtInput_KeyDown(object sender, KeyEventArgs e)
         {
+            if (_recordingHotkey)
+                return;
+
             if (e.KeyCode == Keys.Enter)
             {
                 e.SuppressKeyPress = true;
