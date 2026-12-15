@@ -46,6 +46,7 @@ namespace CursorLock
         private List<string> _windowList = new List<string>();
         private bool _taskbarNotificationShown;
         private bool _cursorFree = false;
+        public static bool IsChinese { get; private set; } = false;
         private IntPtr _foregroundHook = IntPtr.Zero;
         // Keep the delegate alive for as long as the native WinEvent hook is installed.
         private WinEventDelegate _foregroundEventDelegate;
@@ -73,7 +74,7 @@ namespace CursorLock
         {
             if (!killDuplicates())
             {
-                MessageBox.Show("There are multiple instances of this app running and I could not kill the others.",
+                MessageBox.Show(IsChinese ? "检测到多个程序实例，无法关闭其他实例。" : "There are multiple instances of this app running and I could not kill the others.",
                     "CursorLock",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -81,6 +82,7 @@ namespace CursorLock
 
             lblVersion.Text = Application.ProductVersion;
             loadSettings();
+            ApplyLanguage();
 
             _hotkey.HookedKeys.Add(Keys.F11);
             _hotkey.KeyUp += _hotkey_KeyUp;
@@ -143,6 +145,62 @@ namespace CursorLock
             }
         }
 
+
+        private void ApplyLanguage()
+        {
+            Text = IsChinese ? "鼠标锁定" : "CursorLock";
+            btnAdd.Text = IsChinese ? "添加窗口到列表" : "Add window to list";
+            btnFind.Text = IsChinese ? "查找" : "Find";
+            btnRemove.Text = IsChinese ? "删除选中的窗口" : "Delete selected window";
+            cbAutostart.Text = IsChinese ? "开机时启动" : "Start with windows";
+            lblGithub.Text = "GitHub";
+            label1.Text = IsChinese ? "按 F11 手动解锁/锁定鼠标" : "Manually unlock/lock cursor using F11";
+            btnLanguage.Text = IsChinese ? "EN" : "中";
+            menuVisibility.Text = IsChinese ? "隐藏" : "Hide";
+            menuExit.Text = IsChinese ? "退出" : "Exit";
+            notifyIcon.Text = IsChinese ? "鼠标锁定" : "CursorLock";
+        }
+
+        private void btnLanguage_Click(object sender, EventArgs e)
+        {
+            IsChinese = !IsChinese;
+            ApplyLanguage();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_NCHITTEST = 0x84;
+            const int HTBOTTOMRIGHT = 17;
+
+            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+            {
+                base.WndProc(ref m);
+                if ((int)m.Result == 1)
+                {
+                    long packed = m.LParam.ToInt64();
+                    int screenX = unchecked((short)(packed & 0xffff));
+                    int screenY = unchecked((short)((packed >> 16) & 0xffff));
+                    Point clientPoint = PointToClient(new Point(screenX, screenY));
+                    if (clientPoint.X >= ClientSize.Width - 18 &&
+                        clientPoint.Y >= ClientSize.Height - 18)
+                    {
+                        m.Result = (IntPtr)HTBOTTOMRIGHT;
+                        return;
+                    }
+                }
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            ControlPaint.DrawSizeGrip(e.Graphics, BackColor,
+                new Rectangle(ClientSize.Width - 16, ClientSize.Height - 16, 16, 16));
+        }
+
         private void panelMenu_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)
@@ -158,7 +216,7 @@ namespace CursorLock
 
             if (!_taskbarNotificationShown)
             {
-                makeBallonPopup("Running minimized.", 1000);
+                makeBallonPopup(IsChinese ? "程序已最小化到系统托盘。" : "Running minimized.", 1000);
                 _taskbarNotificationShown = true;
             }
         }
@@ -171,7 +229,7 @@ namespace CursorLock
                 addWindowToList(input);
             else
             {
-                MessageBox.Show("Enter a window name into the box or press Find to select from an active window.",
+                MessageBox.Show(IsChinese ? "请输入窗口名称，或点击“查找”从当前窗口中选择。" : "Enter a window name into the box or press Find to select from an active window.",
                     "CursorLock",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -230,7 +288,7 @@ namespace CursorLock
 
         private void lblGithub_Click(object sender, EventArgs e)
         {
-            Process.Start("https://github.com/Ezzpify");
+            Process.Start("https://github.com/Flolady/CursorLock");
         }
 
         private void lblGithub_MouseEnter(object sender, EventArgs e)
